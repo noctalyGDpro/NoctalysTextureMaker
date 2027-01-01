@@ -1,0 +1,12 @@
+{
+    "geode": "6.2.0",
+    "gd": {
+        "android": "2.2091",
+        "win": "2.2091"
+    },
+    "id": "noctaly.texturemaker",
+    "name": "Noctaly's Texture Maker",
+    "version": "v1.0.0",
+    "developer": "Noctaly",
+    "description": "An all-in-one Geometry Dash texture and icon editor."
+}
