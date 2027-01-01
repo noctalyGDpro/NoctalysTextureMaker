@@ -5,6 +5,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <cmath>
 
 using namespace geode::prelude;
 
@@ -17,13 +18,193 @@ struct TextureLayer {
 class TextureMakerPopup : public Popup {
 protected:
     std::vector<TextureLayer> m_layers;
+
     int m_selectedLayer = 0;
     int m_imageCount = 0;
+    int m_shapeIndex = 0;
+    int m_shapeColor = 0;
+    int m_outlineColor = 0;
+
+    float m_outlineThickness = 3.f;
 
     bool m_innerOutline = true;
     bool m_outerOutline = true;
 
     CCNode* m_preview = nullptr;
+    CCDrawNode* m_shapeDraw = nullptr;
+    CCDrawNode* m_outerDraw = nullptr;
+
+    const std::vector<std::string> m_shapeNames = {
+        "Circle",
+        "Square",
+        "Rounded Square",
+        "Triangle",
+        "Pentagon",
+        "Hexagon",
+        "Star"
+    };
+
+    std::vector<ccColor4F> m_colors = {
+        ccc4f(0.55f, 0.15f, 0.85f, 1.f),
+        ccc4f(0.1f, 0.45f, 1.f, 1.f),
+        ccc4f(1.f, 0.2f, 0.25f, 1.f),
+        ccc4f(0.1f, 0.85f, 0.4f, 1.f),
+        ccc4f(1.f, 0.75f, 0.1f, 1.f),
+        ccc4f(1.f, 0.35f, 0.7f, 1.f),
+        ccc4f(0.1f, 0.9f, 0.9f, 1.f),
+        ccc4f(0.9f, 0.9f, 0.9f, 1.f),
+        ccc4f(0.12f, 0.12f, 0.16f, 1.f)
+    };
+
+    std::vector<CCPoint> createShapePoints(
+        int shape,
+        float scale = 1.f
+    ) {
+        std::vector<CCPoint> points;
+
+        const float radius = 42.f * scale;
+        const float pi = 3.14159265f;
+
+        if (shape == 0) {
+            // Circle
+            for (int i = 0; i < 40; i++) {
+                float angle = 2.f * pi * i / 40.f;
+
+                points.push_back({
+                    std::cos(angle) * radius,
+                    std::sin(angle) * radius
+                });
+            }
+        }
+        else if (shape == 2) {
+            // Rounded square
+            const float corner = 14.f * scale;
+            const float half = radius;
+
+            CCPoint centers[] = {
+                {half - corner, half - corner},
+                {-half + corner, half - corner},
+                {-half + corner, -half + corner},
+                {half - corner, -half + corner}
+            };
+
+            for (int c = 0; c < 4; c++) {
+                for (int i = 0; i <= 5; i++) {
+                    float angle =
+                        (i / 5.f) * (pi / 2.f) +
+                        c * (pi / 2.f);
+
+                    points.push_back({
+                        centers[c].x + std::cos(angle) * corner,
+                        centers[c].y + std::sin(angle) * corner
+                    });
+                }
+            }
+        }
+        else {
+            int count = 4;
+
+            if (shape == 1) count = 4;
+            if (shape == 3) count = 3;
+            if (shape == 4) count = 5;
+            if (shape == 5) count = 6;
+            if (shape == 6) count = 10;
+
+            for (int i = 0; i < count; i++) {
+                float angle =
+                    -pi / 2.f + (2.f * pi * i / count);
+
+                float r = radius;
+
+                if (shape == 6 && i % 2 == 1) {
+                    r *= 0.45f;
+                }
+
+                points.push_back({
+                    std::cos(angle) * r,
+                    std::sin(angle) * r
+                });
+            }
+        }
+
+        return points;
+    }
+
+    void refreshShape() {
+        if (m_shapeDraw) {
+            m_preview->removeChild(m_shapeDraw, true);
+            m_shapeDraw = nullptr;
+        }
+
+        if (m_outerDraw) {
+            m_preview->removeChild(m_outerDraw, true);
+            m_outerDraw = nullptr;
+        }
+
+        auto points = createShapePoints(m_shapeIndex);
+
+        auto fill = m_colors[m_shapeColor];
+        auto outline = m_colors[m_outlineColor];
+
+        // Outer outline
+        if (m_outerOutline) {
+            auto outerPoints = createShapePoints(
+                m_shapeIndex,
+                1.15f
+            );
+
+            m_outerDraw = CCDrawNode::create();
+
+            if (m_outerDraw) {
+                m_outerDraw->drawPolygon(
+                    outerPoints.data(),
+                    outerPoints.size(),
+                    ccc4f(0.f, 0.f, 0.f, 0.f),
+                    m_outlineThickness,
+                    outline
+                );
+
+                m_outerDraw->setPosition({270.f, 140.f});
+                m_preview->addChild(m_outerDraw, 1);
+            }
+        }
+
+        // Main shape and inner outline
+        m_shapeDraw = CCDrawNode::create();
+
+        if (m_shapeDraw) {
+            m_shapeDraw->drawPolygon(
+                points.data(),
+                points.size(),
+                fill,
+                m_innerOutline ? m_outlineThickness : 0.f,
+                outline
+            );
+
+            m_shapeDraw->setPosition({270.f, 140.f});
+            m_preview->addChild(m_shapeDraw, 2);
+        }
+
+        refreshShapeLabel();
+    }
+
+    void refreshShapeLabel() {
+        m_mainLayer->removeChildByTag(3001, true);
+
+        std::string text =
+            "Shape: " + m_shapeNames[m_shapeIndex];
+
+        auto label = CCLabelBMFont::create(
+            text.c_str(),
+            "goldFont.fnt"
+        );
+
+        label->setScale(0.45f);
+        label->setPosition({270.f, 205.f});
+        label->setTag(3001);
+
+        m_mainLayer->addChild(label);
+    }
 
     void refreshLayers() {
         m_mainLayer->removeChildByTag(2001, true);
@@ -32,10 +213,12 @@ protected:
         list->setTag(2001);
 
         auto title = CCLabelBMFont::create(
-            "LAYERS", "goldFont.fnt"
+            "LAYERS",
+            "goldFont.fnt"
         );
+
         title->setScale(0.45f);
-        title->setPosition({75.f, 145.f});
+        title->setPosition({85.f, 175.f});
         list->addChild(title);
 
         for (int i = 0; i < (int)m_layers.size(); i++) {
@@ -47,14 +230,15 @@ protected:
                 (layer.visible ? " [ON]" : " [OFF]");
 
             auto label = CCLabelBMFont::create(
-                text.c_str(), "chatFont.fnt"
+                text.c_str(),
+                "chatFont.fnt"
             );
 
-            label->setScale(0.38f);
+            label->setScale(0.34f);
             label->setAnchorPoint({0.f, 0.5f});
             label->setPosition({
-                20.f,
-                120.f - (i * 17.f)
+                22.f,
+                150.f - (i * 16.f)
             });
 
             list->addChild(label);
@@ -63,47 +247,12 @@ protected:
         m_mainLayer->addChild(list);
     }
 
-    void refreshOutlineText() {
-        m_mainLayer->removeChildByTag(2002, true);
-
-        std::string text =
-            std::string("Inner: ") +
-            (m_innerOutline ? "ON" : "OFF") +
-            "   Outer: " +
-            (m_outerOutline ? "ON" : "OFF");
-
-        auto label = CCLabelBMFont::create(
-            text.c_str(), "chatFont.fnt"
-        );
-
-        label->setScale(0.38f);
-        label->setPosition({180.f, 35.f});
-        label->setTag(2002);
-
-        m_mainLayer->addChild(label);
-    }
-
     void updateLayerOrder() {
         for (int i = 0; i < (int)m_layers.size(); i++) {
             if (m_layers[i].sprite) {
-                m_layers[i].sprite->setZOrder(i);
+                m_layers[i].sprite->setZOrder(i + 3);
             }
         }
-    }
-
-    void updateLayerVisibility() {
-        if (m_selectedLayer < 0 ||
-            m_selectedLayer >= (int)m_layers.size()) {
-            return;
-        }
-
-        auto& layer = m_layers[m_selectedLayer];
-
-        if (layer.sprite) {
-            layer.sprite->setVisible(layer.visible);
-        }
-
-        refreshLayers();
     }
 
     void onImportImage(CCObject*) {
@@ -135,9 +284,7 @@ protected:
                         if (sprite) {
                             m_imageCount++;
 
-                            sprite->setPosition({
-                                180.f, 130.f
-                            });
+                            sprite->setPosition({270.f, 140.f});
 
                             float width =
                                 sprite->getContentSize().width;
@@ -146,12 +293,12 @@ protected:
                                 sprite->getContentSize().height;
 
                             if (width > 0 && height > 0) {
-                                float scale = std::min(
-                                    85.f / width,
-                                    65.f / height
+                                sprite->setScale(
+                                    std::min(
+                                        65.f / width,
+                                        65.f / height
+                                    )
                                 );
-
-                                sprite->setScale(scale);
                             }
 
                             m_layers.push_back({
@@ -163,7 +310,7 @@ protected:
 
                             m_preview->addChild(
                                 sprite,
-                                (int)m_layers.size()
+                                (int)m_layers.size() + 3
                             );
 
                             m_selectedLayer =
@@ -171,17 +318,11 @@ protected:
 
                             updateLayerOrder();
                             refreshLayers();
-
-                            FLAlertLayer::create(
-                                "Imported",
-                                "Your image was added as a layer.",
-                                "OK"
-                            )->show();
                         }
                         else {
                             FLAlertLayer::create(
                                 "Import Failed",
-                                "Geometry Dash couldn't load this PNG.",
+                                "Couldn't load this PNG.",
                                 "OK"
                             )->show();
                         }
@@ -200,6 +341,76 @@ protected:
         );
     }
 
+    void onNextShape(CCObject*) {
+        m_shapeIndex++;
+
+        if (m_shapeIndex >= (int)m_shapeNames.size()) {
+            m_shapeIndex = 0;
+        }
+
+        refreshShape();
+    }
+
+    void onPreviousShape(CCObject*) {
+        m_shapeIndex--;
+
+        if (m_shapeIndex < 0) {
+            m_shapeIndex = (int)m_shapeNames.size() - 1;
+        }
+
+        refreshShape();
+    }
+
+    void onNextShapeColor(CCObject*) {
+        m_shapeColor++;
+
+        if (m_shapeColor >= (int)m_colors.size()) {
+            m_shapeColor = 0;
+        }
+
+        refreshShape();
+    }
+
+    void onNextOutlineColor(CCObject*) {
+        m_outlineColor++;
+
+        if (m_outlineColor >= (int)m_colors.size()) {
+            m_outlineColor = 0;
+        }
+
+        refreshShape();
+    }
+
+    void onThicker(CCObject*) {
+        m_outlineThickness += 1.f;
+
+        if (m_outlineThickness > 12.f) {
+            m_outlineThickness = 12.f;
+        }
+
+        refreshShape();
+    }
+
+    void onThinner(CCObject*) {
+        m_outlineThickness -= 1.f;
+
+        if (m_outlineThickness < 0.f) {
+            m_outlineThickness = 0.f;
+        }
+
+        refreshShape();
+    }
+
+    void onToggleInner(CCObject*) {
+        m_innerOutline = !m_innerOutline;
+        refreshShape();
+    }
+
+    void onToggleOuter(CCObject*) {
+        m_outerOutline = !m_outerOutline;
+        refreshShape();
+    }
+
     void onAddLayer(CCObject*) {
         m_layers.push_back({
             "New Layer " + std::to_string(m_layers.size()),
@@ -207,9 +418,7 @@ protected:
             true
         });
 
-        m_selectedLayer =
-            (int)m_layers.size() - 1;
-
+        m_selectedLayer = (int)m_layers.size() - 1;
         refreshLayers();
     }
 
@@ -244,7 +453,11 @@ protected:
 
         layer.visible = !layer.visible;
 
-        updateLayerVisibility();
+        if (layer.sprite) {
+            layer.sprite->setVisible(layer.visible);
+        }
+
+        refreshLayers();
     }
 
     void onDeleteLayer(CCObject*) {
@@ -253,10 +466,7 @@ protected:
         auto& layer = m_layers[m_selectedLayer];
 
         if (layer.sprite) {
-            m_preview->removeChild(
-                layer.sprite,
-                true
-            );
+            m_preview->removeChild(layer.sprite, true);
         }
 
         m_layers.erase(
@@ -274,7 +484,7 @@ protected:
         refreshLayers();
     }
 
-    void onMoveUp(CCObject*) {
+    void onMoveLayerUp(CCObject*) {
         if (m_selectedLayer <= 0) return;
 
         std::swap(
@@ -288,7 +498,7 @@ protected:
         refreshLayers();
     }
 
-    void onMoveDown(CCObject*) {
+    void onMoveLayerDown(CCObject*) {
         if (m_selectedLayer >= (int)m_layers.size() - 1)
             return;
 
@@ -303,84 +513,8 @@ protected:
         refreshLayers();
     }
 
-    void onMoveLeft(CCObject*) {
-        if (m_layers.empty()) return;
-
-        auto sprite = m_layers[m_selectedLayer].sprite;
-        if (!sprite) return;
-
-        sprite->setPositionX(
-            sprite->getPositionX() - 5.f
-        );
-    }
-
-    void onMoveRight(CCObject*) {
-        if (m_layers.empty()) return;
-
-        auto sprite = m_layers[m_selectedLayer].sprite;
-        if (!sprite) return;
-
-        sprite->setPositionX(
-            sprite->getPositionX() + 5.f
-        );
-    }
-
-    void onMoveUpImage(CCObject*) {
-        if (m_layers.empty()) return;
-
-        auto sprite = m_layers[m_selectedLayer].sprite;
-        if (!sprite) return;
-
-        sprite->setPositionY(
-            sprite->getPositionY() + 5.f
-        );
-    }
-
-    void onMoveDownImage(CCObject*) {
-        if (m_layers.empty()) return;
-
-        auto sprite = m_layers[m_selectedLayer].sprite;
-        if (!sprite) return;
-
-        sprite->setPositionY(
-            sprite->getPositionY() - 5.f
-        );
-    }
-
-    void onScaleUp(CCObject*) {
-        if (m_layers.empty()) return;
-
-        auto sprite = m_layers[m_selectedLayer].sprite;
-        if (!sprite) return;
-
-        sprite->setScale(
-            sprite->getScale() * 1.1f
-        );
-    }
-
-    void onScaleDown(CCObject*) {
-        if (m_layers.empty()) return;
-
-        auto sprite = m_layers[m_selectedLayer].sprite;
-        if (!sprite) return;
-
-        sprite->setScale(
-            sprite->getScale() / 1.1f
-        );
-    }
-
-    void onToggleInner(CCObject*) {
-        m_innerOutline = !m_innerOutline;
-        refreshOutlineText();
-    }
-
-    void onToggleOuter(CCObject*) {
-        m_outerOutline = !m_outerOutline;
-        refreshOutlineText();
-    }
-
     bool init() {
-        if (!Popup::init(360.f, 300.f)) {
+        if (!Popup::init(420.f, 360.f)) {
             return false;
         }
 
@@ -393,23 +527,24 @@ protected:
         });
 
         auto subtitle = CCLabelBMFont::create(
-            "Layer Editor", "goldFont.fnt"
+            "Shape and Button Editor",
+            "goldFont.fnt"
         );
 
         subtitle->setScale(0.5f);
-        subtitle->setPosition({180.f, 240.f});
+        subtitle->setPosition({210.f, 290.f});
         m_mainLayer->addChild(subtitle);
 
         m_preview = CCNode::create();
-        m_preview->setPosition({0.f, 0.f});
         m_mainLayer->addChild(m_preview);
 
         auto previewLabel = CCLabelBMFont::create(
-            "[ PREVIEW ]", "bigFont.fnt"
+            "PREVIEW",
+            "bigFont.fnt"
         );
 
         previewLabel->setScale(0.4f);
-        previewLabel->setPosition({260.f, 155.f});
+        previewLabel->setPosition({270.f, 220.f});
         m_preview->addChild(previewLabel);
 
         auto menu = CCMenu::create();
@@ -421,10 +556,11 @@ protected:
             float y) {
 
             auto label = CCLabelBMFont::create(
-                text, "goldFont.fnt"
+                text,
+                "goldFont.fnt"
             );
 
-            label->setScale(0.36f);
+            label->setScale(0.34f);
 
             auto button = CCMenuItemSpriteExtra::create(
                 label,
@@ -436,74 +572,80 @@ protected:
             menu->addChild(button);
         };
 
-        addButton("Import PNG",
-            menu_selector(TextureMakerPopup::onImportImage),
-            85.f, 205.f);
+        // Shape controls
+        addButton("Previous Shape",
+            menu_selector(TextureMakerPopup::onPreviousShape),
+            105.f, 245.f);
 
-        addButton("+ Layer",
-            menu_selector(TextureMakerPopup::onAddLayer),
-            260.f, 205.f);
+        addButton("Next Shape",
+            menu_selector(TextureMakerPopup::onNextShape),
+            315.f, 245.f);
 
-        addButton("Previous",
-            menu_selector(TextureMakerPopup::onPreviousLayer),
-            85.f, 175.f);
+        // Color controls
+        addButton("Shape Color",
+            menu_selector(TextureMakerPopup::onNextShapeColor),
+            105.f, 215.f);
 
-        addButton("Next",
-            menu_selector(TextureMakerPopup::onNextLayer),
-            260.f, 175.f);
+        addButton("Outline Color",
+            menu_selector(TextureMakerPopup::onNextOutlineColor),
+            315.f, 215.f);
 
-        addButton("Hide / Show",
-            menu_selector(TextureMakerPopup::onToggleVisibility),
-            85.f, 145.f);
+        // Outline thickness
+        addButton("Thinner",
+            menu_selector(TextureMakerPopup::onThinner),
+            105.f, 185.f);
 
-        addButton("Delete",
-            menu_selector(TextureMakerPopup::onDeleteLayer),
-            260.f, 145.f);
+        addButton("Thicker",
+            menu_selector(TextureMakerPopup::onThicker),
+            315.f, 185.f);
 
-        addButton("Layer Up",
-            menu_selector(TextureMakerPopup::onMoveUp),
-            85.f, 115.f);
-
-        addButton("Layer Down",
-            menu_selector(TextureMakerPopup::onMoveDown),
-            260.f, 115.f);
-
-        addButton("Left",
-            menu_selector(TextureMakerPopup::onMoveLeft),
-            85.f, 80.f);
-
-        addButton("Right",
-            menu_selector(TextureMakerPopup::onMoveRight),
-            260.f, 80.f);
-
-        addButton("Image Up",
-            menu_selector(TextureMakerPopup::onMoveUpImage),
-            85.f, 55.f);
-
-        addButton("Image Down",
-            menu_selector(TextureMakerPopup::onMoveDownImage),
-            260.f, 55.f);
-
-        addButton("Smaller",
-            menu_selector(TextureMakerPopup::onScaleDown),
-            85.f, 15.f);
-
-        addButton("Bigger",
-            menu_selector(TextureMakerPopup::onScaleUp),
-            260.f, 15.f);
-
+        // Outline toggles
         addButton("Inner Outline",
             menu_selector(TextureMakerPopup::onToggleInner),
-            85.f, -15.f);
+            105.f, 155.f);
 
         addButton("Outer Outline",
             menu_selector(TextureMakerPopup::onToggleOuter),
-            260.f, -15.f);
+            315.f, 155.f);
+
+        // Image importing
+        addButton("Import PNG",
+            menu_selector(TextureMakerPopup::onImportImage),
+            105.f, 115.f);
+
+        // Layer controls
+        addButton("+ Layer",
+            menu_selector(TextureMakerPopup::onAddLayer),
+            315.f, 115.f);
+
+        addButton("Previous Layer",
+            menu_selector(TextureMakerPopup::onPreviousLayer),
+            105.f, 85.f);
+
+        addButton("Next Layer",
+            menu_selector(TextureMakerPopup::onNextLayer),
+            315.f, 85.f);
+
+        addButton("Hide / Show",
+            menu_selector(TextureMakerPopup::onToggleVisibility),
+            105.f, 55.f);
+
+        addButton("Delete Layer",
+            menu_selector(TextureMakerPopup::onDeleteLayer),
+            315.f, 55.f);
+
+        addButton("Layer Up",
+            menu_selector(TextureMakerPopup::onMoveLayerUp),
+            105.f, 25.f);
+
+        addButton("Layer Down",
+            menu_selector(TextureMakerPopup::onMoveLayerDown),
+            315.f, 25.f);
 
         m_mainLayer->addChild(menu);
 
         refreshLayers();
-        refreshOutlineText();
+        refreshShape();
 
         return true;
     }
@@ -538,7 +680,8 @@ class $modify(NoctalyMenuLayer, MenuLayer) {
         menu->setID("noctaly-texture-maker-menu");
 
         auto label = CCLabelBMFont::create(
-            "TM", "goldFont.fnt"
+            "TM",
+            "goldFont.fnt"
         );
 
         label->setScale(0.65f);
