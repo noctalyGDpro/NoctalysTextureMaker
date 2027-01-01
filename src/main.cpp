@@ -794,4 +794,111 @@ protected:
             menu_selector(TextureMakerPopup::onMoveLayerDown),
             315.f, 25.f);
 
-        // RGB contro
+        
+        // RGB controls
+        addButton("R-",
+            menu_selector(TextureMakerPopup::onRedDown),
+            205.f, 185.f);
+
+        addButton("R+",
+            menu_selector(TextureMakerPopup::onRedUp),
+            245.f, 185.f);
+
+        addButton("G-",
+            menu_selector(TextureMakerPopup::onGreenDown),
+            205.f, 155.f);
+
+        addButton("G+",
+            menu_selector(TextureMakerPopup::onGreenUp),
+            245.f, 155.f);
+
+        addButton("B-",
+            menu_selector(TextureMakerPopup::onBlueDown),
+            205.f, 125.f);
+
+        addButton("B+",
+            menu_selector(TextureMakerPopup::onBlueUp),
+            245.f, 125.f);
+
+        // Rotation
+        addButton("Rotate -",
+            menu_selector(TextureMakerPopup::onRotateLeft),
+            205.f, 85.f);
+
+        addButton("Rotate +",
+            menu_selector(TextureMakerPopup::onRotateRight),
+            245.f, 85.f);
+
+        // Opacity
+        addButton("Opacity -",
+            menu_selector(TextureMakerPopup::onOpacityDown),
+            205.f, 55.f);
+
+        addButton("Opacity +",
+            menu_selector(TextureMakerPopup::onOpacityUp),
+            245.f, 55.f);
+
+        m_mainLayer->addChild(menu);
+
+        refreshLayers();
+        refreshShape();
+
+        return true;
+    }
+
+public:
+    static TextureMakerPopup* create() {
+        auto ret = new TextureMakerPopup();
+
+        if (ret->init()) {
+            ret->autorelease();
+            return ret;
+        }
+
+        delete ret;
+        return nullptr;
+    }
+};
+
+class $modify(NoctalyMenuLayer, MenuLayer) {
+    void onOpenTextureMaker(CCObject*) {
+        if (auto popup = TextureMakerPopup::create()) {
+            popup->show();
+        }
+    }
+
+    bool init() {
+        if (!MenuLayer::init()) {
+            return false;
+        }
+
+        auto menu = CCMenu::create();
+        menu->setID("noctaly-texture-maker-menu");
+
+        auto label = CCLabelBMFont::create(
+            "TM",
+            "goldFont.fnt"
+        );
+
+        label->setScale(0.65f);
+
+        auto button = CCMenuItemSpriteExtra::create(
+            label,
+            this,
+            menu_selector(NoctalyMenuLayer::onOpenTextureMaker)
+        );
+
+        button->setID("noctaly-texture-maker-button");
+
+        menu->addChild(button);
+        menu->setPosition({42.f, 42.f});
+
+        this->addChild(menu, 100);
+
+        return true;
+    }
+};
+
+$on_mod(Loaded) {
+    log::info("Noctaly's Texture Maker loaded!");
+}
