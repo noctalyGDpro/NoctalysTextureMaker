@@ -2,6 +2,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/utils/async.hpp>
+
 #include <vector>
 #include <string>
 #include <algorithm>
@@ -13,6 +14,8 @@ struct TextureLayer {
     std::string name;
     CCSprite* sprite = nullptr;
     bool visible = true;
+    float rotation = 0.f;
+    float opacity = 1.f;
 };
 
 class TextureMakerPopup : public Popup {
@@ -23,7 +26,7 @@ protected:
     int m_imageCount = 0;
     int m_shapeIndex = 0;
     int m_shapeColor = 0;
-    int m_outlineColor = 0;
+    int m_outlineColor = 8;
 
     float m_outlineThickness = 3.f;
 
@@ -56,6 +59,10 @@ protected:
         ccc4f(0.12f, 0.12f, 0.16f, 1.f)
     };
 
+    float clampColor(float value) {
+        return std::max(0.f, std::min(1.f, value));
+    }
+
     std::vector<CCPoint> createShapePoints(
         int shape,
         float scale = 1.f
@@ -66,7 +73,6 @@ protected:
         const float pi = 3.14159265f;
 
         if (shape == 0) {
-            // Circle
             for (int i = 0; i < 40; i++) {
                 float angle = 2.f * pi * i / 40.f;
 
@@ -77,7 +83,6 @@ protected:
             }
         }
         else if (shape == 2) {
-            // Rounded square
             const float corner = 14.f * scale;
             const float half = radius;
 
@@ -131,6 +136,8 @@ protected:
     }
 
     void refreshShape() {
+        if (!m_preview) return;
+
         if (m_shapeDraw) {
             m_preview->removeChild(m_shapeDraw, true);
             m_shapeDraw = nullptr;
@@ -146,7 +153,6 @@ protected:
         auto fill = m_colors[m_shapeColor];
         auto outline = m_colors[m_outlineColor];
 
-        // Outer outline
         if (m_outerOutline) {
             auto outerPoints = createShapePoints(
                 m_shapeIndex,
@@ -169,7 +175,6 @@ protected:
             }
         }
 
-        // Main shape and inner outline
         m_shapeDraw = CCDrawNode::create();
 
         if (m_shapeDraw) {
@@ -206,6 +211,24 @@ protected:
         m_mainLayer->addChild(label);
     }
 
+    void refreshSelectedLayer() {
+        if (m_layers.empty()) return;
+
+        auto& layer = m_layers[m_selectedLayer];
+
+        if (layer.sprite) {
+            layer.sprite->setRotation(layer.rotation);
+
+            layer.sprite->setOpacity(
+                static_cast<GLubyte>(
+                    clampColor(layer.opacity) * 255.f
+                )
+            );
+
+            layer.sprite->setVisible(layer.visible);
+        }
+    }
+
     void refreshLayers() {
         m_mainLayer->removeChildByTag(2001, true);
 
@@ -221,6 +244,9 @@ protected:
         title->setPosition({85.f, 175.f});
         list->addChild(title);
 
+        auto layerMenu = CCMenu::create();
+        layerMenu->setPosition({0.f, 0.f});
+
         for (int i = 0; i < (int)m_layers.size(); i++) {
             auto const& layer = m_layers[i];
 
@@ -235,16 +261,53 @@ protected:
             );
 
             label->setScale(0.34f);
-            label->setAnchorPoint({0.f, 0.5f});
-            label->setPosition({
+
+            auto item = CCMenuItemSpriteExtra::create(
+                label,
+                this,
+                menu_selector(TextureMakerPopup::onSelectLayer)
+            );
+
+            item->setTag(i);
+            item->setAnchorPoint({0.f, 0.5f});
+            item->setPosition({
                 22.f,
                 150.f - (i * 16.f)
             });
 
-            list->addChild(label);
+            layerMenu->addChild(item);
         }
 
+        list->addChild(layerMenu);
         m_mainLayer->addChild(list);
+
+        refreshLayerInfo();
+    }
+
+    void refreshLayerInfo() {
+        m_mainLayer->removeChildByTag(3002, true);
+
+        if (m_layers.empty()) return;
+
+        auto const& layer = m_layers[m_selectedLayer];
+
+        std::string info =
+            "Rotation: " +
+            std::to_string((int)layer.rotation) +
+            "  Opacity: " +
+            std::to_string((int)(layer.opacity * 100.f)) +
+            "%";
+
+        auto label = CCLabelBMFont::create(
+            info.c_str(),
+            "chatFont.fnt"
+        );
+
+        label->setScale(0.34f);
+        label->setPosition({270.f, 42.f});
+        label->setTag(3002);
+
+        m_mainLayer->addChild(label);
     }
 
     void updateLayerOrder() {
@@ -253,6 +316,34 @@ protected:
                 m_layers[i].sprite->setZOrder(i + 3);
             }
         }
+    }
+
+    void adjustColor(int channel, float amount) {
+        auto& color = m_colors[m_shapeColor];
+
+        if (channel == 0) {
+            color.r = clampColor(color.r + amount);
+        }
+        else if (channel == 1) {
+            color.g = clampColor(color.g + amount);
+        }
+        else if (channel == 2) {
+            color.b = clampColor(color.b + amount);
+        }
+
+        refreshShape();
+    }
+
+    void onSelectLayer(CCObject* sender) {
+        int index = sender->getTag();
+
+        if (index < 0 || index >= (int)m_layers.size()) {
+            return;
+        }
+
+        m_selectedLayer = index;
+
+        refreshLayers();
     }
 
     void onImportImage(CCObject*) {
@@ -301,12 +392,18 @@ protected:
                                 );
                             }
 
-                            m_layers.push_back({
+                            TextureLayer layer;
+
+                            layer.name =
                                 "Image " +
-                                std::to_string(m_imageCount),
-                                sprite,
-                                true
-                            });
+                                std::to_string(m_imageCount);
+
+                            layer.sprite = sprite;
+                            layer.visible = true;
+                            layer.rotation = 0.f;
+                            layer.opacity = 1.f;
+
+                            m_layers.push_back(layer);
 
                             m_preview->addChild(
                                 sprite,
@@ -381,22 +478,40 @@ protected:
         refreshShape();
     }
 
-    void onThicker(CCObject*) {
-        m_outlineThickness += 1.f;
+    void onRedUp(CCObject*) {
+        adjustColor(0, 0.05f);
+    }
 
-        if (m_outlineThickness > 12.f) {
-            m_outlineThickness = 12.f;
-        }
+    void onRedDown(CCObject*) {
+        adjustColor(0, -0.05f);
+    }
+
+    void onGreenUp(CCObject*) {
+        adjustColor(1, 0.05f);
+    }
+
+    void onGreenDown(CCObject*) {
+        adjustColor(1, -0.05f);
+    }
+
+    void onBlueUp(CCObject*) {
+        adjustColor(2, 0.05f);
+    }
+
+    void onBlueDown(CCObject*) {
+        adjustColor(2, -0.05f);
+    }
+
+    void onThicker(CCObject*) {
+        m_outlineThickness =
+            std::min(12.f, m_outlineThickness + 1.f);
 
         refreshShape();
     }
 
     void onThinner(CCObject*) {
-        m_outlineThickness -= 1.f;
-
-        if (m_outlineThickness < 0.f) {
-            m_outlineThickness = 0.f;
-        }
+        m_outlineThickness =
+            std::max(0.f, m_outlineThickness - 1.f);
 
         refreshShape();
     }
@@ -411,14 +526,57 @@ protected:
         refreshShape();
     }
 
+    void onRotateLeft(CCObject*) {
+        if (m_layers.empty()) return;
+
+        m_layers[m_selectedLayer].rotation -= 15.f;
+
+        refreshSelectedLayer();
+        refreshLayerInfo();
+    }
+
+    void onRotateRight(CCObject*) {
+        if (m_layers.empty()) return;
+
+        m_layers[m_selectedLayer].rotation += 15.f;
+
+        refreshSelectedLayer();
+        refreshLayerInfo();
+    }
+
+    void onOpacityDown(CCObject*) {
+        if (m_layers.empty()) return;
+
+        auto& opacity = m_layers[m_selectedLayer].opacity;
+
+        opacity = clampColor(opacity - 0.1f);
+
+        refreshSelectedLayer();
+        refreshLayerInfo();
+    }
+
+    void onOpacityUp(CCObject*) {
+        if (m_layers.empty()) return;
+
+        auto& opacity = m_layers[m_selectedLayer].opacity;
+
+        opacity = clampColor(opacity + 0.1f);
+
+        refreshSelectedLayer();
+        refreshLayerInfo();
+    }
+
     void onAddLayer(CCObject*) {
-        m_layers.push_back({
-            "New Layer " + std::to_string(m_layers.size()),
-            nullptr,
-            true
-        });
+        TextureLayer layer;
+
+        layer.name =
+            "New Layer " +
+            std::to_string(m_layers.size());
+
+        m_layers.push_back(layer);
 
         m_selectedLayer = (int)m_layers.size() - 1;
+
         refreshLayers();
     }
 
@@ -520,11 +678,10 @@ protected:
 
         this->setTitle("Noctaly's Texture Maker");
 
-        m_layers.push_back({
-            "Background",
-            nullptr,
-            true
-        });
+        TextureLayer background;
+        background.name = "Background";
+
+        m_layers.push_back(background);
 
         auto subtitle = CCLabelBMFont::create(
             "Shape and Button Editor",
@@ -550,11 +707,12 @@ protected:
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
 
-        auto addButton = [&](const char* text,
+        auto addButton = [&](
+            const char* text,
             SEL_MenuHandler callback,
             float x,
-            float y) {
-
+            float y
+        ) {
             auto label = CCLabelBMFont::create(
                 text,
                 "goldFont.fnt"
@@ -572,7 +730,6 @@ protected:
             menu->addChild(button);
         };
 
-        // Shape controls
         addButton("Previous Shape",
             menu_selector(TextureMakerPopup::onPreviousShape),
             105.f, 245.f);
@@ -581,7 +738,6 @@ protected:
             menu_selector(TextureMakerPopup::onNextShape),
             315.f, 245.f);
 
-        // Color controls
         addButton("Shape Color",
             menu_selector(TextureMakerPopup::onNextShapeColor),
             105.f, 215.f);
@@ -590,7 +746,6 @@ protected:
             menu_selector(TextureMakerPopup::onNextOutlineColor),
             315.f, 215.f);
 
-        // Outline thickness
         addButton("Thinner",
             menu_selector(TextureMakerPopup::onThinner),
             105.f, 185.f);
@@ -599,7 +754,6 @@ protected:
             menu_selector(TextureMakerPopup::onThicker),
             315.f, 185.f);
 
-        // Outline toggles
         addButton("Inner Outline",
             menu_selector(TextureMakerPopup::onToggleInner),
             105.f, 155.f);
@@ -608,12 +762,10 @@ protected:
             menu_selector(TextureMakerPopup::onToggleOuter),
             315.f, 155.f);
 
-        // Image importing
         addButton("Import PNG",
             menu_selector(TextureMakerPopup::onImportImage),
             105.f, 115.f);
 
-        // Layer controls
         addButton("+ Layer",
             menu_selector(TextureMakerPopup::onAddLayer),
             315.f, 115.f);
@@ -642,67 +794,4 @@ protected:
             menu_selector(TextureMakerPopup::onMoveLayerDown),
             315.f, 25.f);
 
-        m_mainLayer->addChild(menu);
-
-        refreshLayers();
-        refreshShape();
-
-        return true;
-    }
-
-public:
-    static TextureMakerPopup* create() {
-        auto ret = new TextureMakerPopup();
-
-        if (ret->init()) {
-            ret->autorelease();
-            return ret;
-        }
-
-        delete ret;
-        return nullptr;
-    }
-};
-
-class $modify(NoctalyMenuLayer, MenuLayer) {
-    void onOpenTextureMaker(CCObject*) {
-        if (auto popup = TextureMakerPopup::create()) {
-            popup->show();
-        }
-    }
-
-    bool init() {
-        if (!MenuLayer::init()) {
-            return false;
-        }
-
-        auto menu = CCMenu::create();
-        menu->setID("noctaly-texture-maker-menu");
-
-        auto label = CCLabelBMFont::create(
-            "TM",
-            "goldFont.fnt"
-        );
-
-        label->setScale(0.65f);
-
-        auto button = CCMenuItemSpriteExtra::create(
-            label,
-            this,
-            menu_selector(NoctalyMenuLayer::onOpenTextureMaker)
-        );
-
-        button->setID("noctaly-texture-maker-button");
-
-        menu->addChild(button);
-        menu->setPosition({42.f, 42.f});
-
-        this->addChild(menu, 100);
-
-        return true;
-    }
-};
-
-$on_mod(Loaded) {
-    log::info("Noctaly's Texture Maker loaded!");
-}
+        // RGB contro
